@@ -23,6 +23,7 @@ import com.facebook.react.uimanager.style.BorderRadiusStyle
 import com.facebook.react.uimanager.style.ComputedBorderRadius
 import com.facebook.react.uimanager.style.CornerRadii
 import com.facebook.react.uimanager.style.OutlineStyle
+import com.facebook.react.uimanager.style.addBorderContour
 import kotlin.math.roundToInt
 
 /** Draws outline https://drafts.csswg.org/css-ui/#outline */
@@ -175,7 +176,9 @@ internal class OutlineDrawable(
     val bottomRightRadius =
         computedBorderRadius?.bottomRight?.toPixelFromDIP() ?: CornerRadii(0f, 0f)
 
-    pathForOutline.addRoundRect(
+    pathForOutline.addBorderContour(
+        borderRadius,
+        layoutDirection,
         tempRectForOutline,
         floatArrayOf(
             calculateRadius(topLeftRadius.horizontal, outlineWidth, outlineOffset),

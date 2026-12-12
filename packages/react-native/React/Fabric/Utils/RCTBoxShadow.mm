@@ -70,8 +70,11 @@ static CALayer *initBoxShadowLayer(const BoxShadow &shadow, CGSize layerSize)
   return shadowLayer;
 }
 
-static CALayer *
-RCTGetOutsetBoxShadowLayer(const facebook::react::BoxShadow &shadow, RCTCornerRadii cornerRadii, CGSize layerSize)
+static CALayer *RCTGetOutsetBoxShadowLayer(
+    const facebook::react::BoxShadow &shadow,
+    RCTCornerRadii cornerRadii,
+    CGSize layerSize,
+    RCTBorderPathFactory pathFactory)
 {
   CALayer *shadowLayer = initBoxShadowLayer(shadow, layerSize);
 
@@ -80,14 +83,17 @@ RCTGetOutsetBoxShadowLayer(const facebook::react::BoxShadow &shadow, RCTCornerRa
 
   CGRect shadowRect = CGRectInset(shadowLayer.bounds, -shadow.spreadDistance, -shadow.spreadDistance);
   shadowRect = CGRectOffset(shadowRect, shadow.offsetX, shadow.offsetY);
-  CGPathRef shadowRectPath = RCTPathCreateWithRoundedRect(shadowRect, shadowRectCornerInsets, nil, NO);
+  CGPathRef shadowRectPath = pathFactory
+      ? pathFactory(shadowRect, cornerRadiiForBoxShadow(cornerRadii, shadow.spreadDistance), UIEdgeInsetsZero, NO)
+      : RCTPathCreateWithRoundedRect(shadowRect, shadowRectCornerInsets, nil, NO);
   shadowLayer.shadowPath = shadowRectPath;
 
   CAShapeLayer *mask = [CAShapeLayer new];
   [mask setContentsScale:[UIScreen mainScreen].scale];
   CGMutablePathRef path = CGPathCreateMutable();
-  CGPathRef layerPath =
-      RCTPathCreateWithRoundedRect(shadowLayer.bounds, RCTGetCornerInsets(cornerRadii, UIEdgeInsetsZero), nil, NO);
+  CGPathRef layerPath = pathFactory
+      ? pathFactory(shadowLayer.bounds, cornerRadii, UIEdgeInsetsZero, NO)
+      : RCTPathCreateWithRoundedRect(shadowLayer.bounds, RCTGetCornerInsets(cornerRadii, UIEdgeInsetsZero), nil, NO);
   CGPathAddPath(path, NULL, layerPath);
   CGPathRef paddedShadowRectPath = RCTPathCreateWithRoundedRect(
       CGRectInset(shadowRect, -2 * (shadow.blurRadius + 1), -2 * (shadow.blurRadius + 1)),
@@ -111,7 +117,8 @@ static CALayer *RCTGetInsetBoxShadowLayer(
     const facebook::react::BoxShadow &shadow,
     RCTCornerRadii cornerRadii,
     UIEdgeInsets edgeInsets,
-    CGSize layerSize)
+    CGSize layerSize,
+    RCTBorderPathFactory pathFactory)
 {
   CALayer *shadowLayer = initBoxShadowLayer(shadow, layerSize);
 
@@ -126,7 +133,9 @@ static CALayer *RCTGetInsetBoxShadowLayer(
   CGPathRef shadowPath =
       RCTPathCreateWithRoundedRect(CGRectInset(shadowRect, -shadow.blurRadius, -shadow.blurRadius), {}, nil, NO);
 
-  CGPathRef layerPath = RCTPathCreateWithRoundedRect(shadowRect, RCTGetCornerInsets(cornerRadii, edgeInsets), nil, NO);
+  CGPathRef layerPath = pathFactory
+      ? pathFactory(shadowRect, cornerRadii, edgeInsets, NO)
+      : RCTPathCreateWithRoundedRect(shadowRect, RCTGetCornerInsets(cornerRadii, edgeInsets), nil, NO);
   CGPathAddPath(path, NULL, shadowPath);
 
   CGRect clearRegionRect = CGRectOffset(shadowRect, shadow.offsetX, shadow.offsetY);
@@ -134,11 +143,13 @@ static CALayer *RCTGetInsetBoxShadowLayer(
   if (CGRectIsNull(clearRegionRect)) {
     clearRegionRect = CGRectMake(0, 0, 0, 0);
   }
-  CGPathRef clearRegionPath = RCTPathCreateWithRoundedRect(
-      clearRegionRect,
-      RCTGetCornerInsets(cornerRadiiForBoxShadow(cornerRadii, -shadow.spreadDistance), edgeInsets),
-      nil,
-      YES);
+  CGPathRef clearRegionPath = pathFactory
+      ? pathFactory(clearRegionRect, cornerRadiiForBoxShadow(cornerRadii, -shadow.spreadDistance), edgeInsets, YES)
+      : RCTPathCreateWithRoundedRect(
+            clearRegionRect,
+            RCTGetCornerInsets(cornerRadiiForBoxShadow(cornerRadii, -shadow.spreadDistance), edgeInsets),
+            nil,
+            YES);
   CGPathAddPath(path, NULL, clearRegionPath);
 
   shadowLayer.shadowPath = path;
@@ -159,11 +170,12 @@ CALayer *RCTGetBoxShadowLayer(
     const facebook::react::BoxShadow &shadow,
     RCTCornerRadii cornerRadii,
     UIEdgeInsets edgeInsets,
-    CGSize layerSize)
+    CGSize layerSize,
+    RCTBorderPathFactory pathFactory)
 {
   if (shadow.inset) {
-    return RCTGetInsetBoxShadowLayer(shadow, cornerRadii, edgeInsets, layerSize);
+    return RCTGetInsetBoxShadowLayer(shadow, cornerRadii, edgeInsets, layerSize, pathFactory);
   } else {
-    return RCTGetOutsetBoxShadowLayer(shadow, cornerRadii, layerSize);
+    return RCTGetOutsetBoxShadowLayer(shadow, cornerRadii, layerSize, pathFactory);
   }
 }

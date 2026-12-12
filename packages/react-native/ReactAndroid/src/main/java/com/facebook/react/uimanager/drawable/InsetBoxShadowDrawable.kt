@@ -25,6 +25,7 @@ import com.facebook.react.uimanager.style.BorderInsets
 import com.facebook.react.uimanager.style.BorderRadiusStyle
 import com.facebook.react.uimanager.style.ComputedBorderRadius
 import com.facebook.react.uimanager.style.CornerRadii
+import com.facebook.react.uimanager.style.addBorderContour
 import kotlin.math.roundToInt
 
 internal const val MIN_INSET_BOX_SHADOW_SDK_VERSION = 29
@@ -132,13 +133,37 @@ internal class InsetBoxShadowDrawable(
     canvas.save().let { saveCount ->
       if (paddingBoxRadii != null) {
         canvas.clipPath(
-            Path().apply { addRoundRect(paddingBoxRect, paddingBoxRadii, Path.Direction.CW) },
+            Path().apply {
+              addBorderContour(
+                  borderRadius,
+                  layoutDirection,
+                  paddingBoxRect,
+                  paddingBoxRadii,
+                  Path.Direction.CW,
+              )
+            },
         )
 
         val innerRadii =
             paddingBoxRadii.map { adjustRadiusForSpread(it, -spreadExtent) }.toFloatArray()
 
-        canvas.drawDoubleRoundRect(outerRect, ZERO_RADII, innerRect, innerRadii, shadowPaint)
+        if (borderRadius?.cornerShape == null) {
+          canvas.drawDoubleRoundRect(outerRect, ZERO_RADII, innerRect, innerRadii, shadowPaint)
+        } else {
+          val shadow =
+              Path().apply {
+                fillType = Path.FillType.EVEN_ODD
+                addRect(outerRect, Path.Direction.CW)
+                addBorderContour(
+                    borderRadius,
+                    layoutDirection,
+                    innerRect,
+                    innerRadii,
+                    Path.Direction.CW,
+                )
+              }
+          canvas.drawPath(shadow, shadowPaint)
+        }
       } else {
         canvas.clipRect(paddingBoxRect)
         canvas.drawDoubleRoundRect(outerRect, ZERO_RADII, innerRect, ZERO_RADII, shadowPaint)

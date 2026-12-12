@@ -16,4 +16,5 @@ RCT_EXTERN CALayer *RCTGetBoxShadowLayer(
     const facebook::react::BoxShadow &shadow,
     RCTCornerRadii cornerRadii,
     UIEdgeInsets edgeInsets,
-    CGSize layerSize);
+    CGSize layerSize,
+    RCTBorderPathFactory pathFactory);

@@ -22,6 +22,7 @@ import com.facebook.react.uimanager.PixelUtil.pxToDp
 import com.facebook.react.uimanager.style.BorderInsets
 import com.facebook.react.uimanager.style.BorderRadiusStyle
 import com.facebook.react.uimanager.style.ComputedBorderRadius
+import com.facebook.react.uimanager.style.addBorderContour
 import kotlin.math.roundToInt
 
 internal class BackgroundDrawable(
@@ -97,7 +98,11 @@ internal class BackgroundDrawable(
 
     // Draws the View without its border first (with background color fill)
     if (backgroundPaint.alpha != 0) {
-      if (computedBorderRadius?.isUniform() == true && borderRadius?.hasRoundedBorders() == true) {
+      if (
+          borderRadius?.cornerShape == null &&
+              computedBorderRadius?.isUniform() == true &&
+              borderRadius?.hasRoundedBorders() == true
+      ) {
         canvas.drawRoundRect(
             backgroundRect,
             computedBorderRadius?.topLeft?.horizontal?.dpToPx() ?: 0f,
@@ -147,8 +152,8 @@ internal class BackgroundDrawable(
             computedBorderInsets?.bottom != 0f)
 
     if (
-        computedBorderRadius?.hasRoundedBorders() == true &&
-            computedBorderRadius?.isUniform() == false
+        borderRadius?.hasRoundedBorders() == true &&
+            (borderRadius?.cornerShape != null || computedBorderRadius?.isUniform() == false)
     ) {
       backgroundRenderPath = backgroundRenderPath ?: Path()
       backgroundRenderPath?.reset()
@@ -159,16 +164,23 @@ internal class BackgroundDrawable(
      * shrink the rectangle (backgroundRect), ensuring the border can be drawn on top without the
      * gap.
      */
-    if (hasBorder && borderRadius?.hasRoundedBorders() == true) {
+    if (
+        hasBorder && borderRadius?.cornerShape == null && borderRadius?.hasRoundedBorders() == true
+    ) {
       backgroundRect.left += pathAdjustment
       backgroundRect.top += pathAdjustment
       backgroundRect.right -= pathAdjustment
       backgroundRect.bottom -= pathAdjustment
     }
 
-    if (borderRadius?.hasRoundedBorders() == true && computedBorderRadius?.isUniform() != true) {
+    if (
+        borderRadius?.hasRoundedBorders() == true &&
+            (borderRadius?.cornerShape != null || computedBorderRadius?.isUniform() != true)
+    ) {
 
-      backgroundRenderPath?.addRoundRect(
+      backgroundRenderPath?.addBorderContour(
+          borderRadius,
+          layoutDirection,
           backgroundRect,
           floatArrayOf(
               computedBorderRadius?.topLeft?.horizontal?.dpToPx() ?: 0f,

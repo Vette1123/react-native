@@ -3290,6 +3290,7 @@ using facebook::react::ComponentHandle = int64_t;
 using facebook::react::ComponentName = const char*;
 using facebook::react::ComponentRegistryFactory = std::function<facebook::react::SharedComponentDescriptorRegistry(const facebook::react::EventDispatcher::Weak& eventDispatcher, const std::shared_ptr<const facebook::react::ContextContainer>& contextContainer)>;
 using facebook::react::CornerInsets = facebook::react::RectangleCorners<facebook::react::Float>;
+using facebook::react::CornerShapeParameters = std::array<float, 4>;
 using facebook::react::CrashManagerProvider = std::function<std::shared_ptr<hermes::vm::CrashManager>()>;
 using facebook::react::DebuggingOverlayComponentDescriptor = facebook::react::ConcreteComponentDescriptor<facebook::react::DebuggingOverlayShadowNode>;
 using facebook::react::DebuggingOverlayShadowNode = facebook::react::ConcreteViewShadowNode<facebook::react::DebuggingOverlayComponentName, facebook::react::DebuggingOverlayProps, facebook::react::DebuggingOverlayEventEmitter, facebook::react::DebuggingOverlayState>;
@@ -3489,6 +3490,7 @@ facebook::react::ColorComponents facebook::react::colorComponentsFromColor(faceb
 facebook::react::ColorComponents facebook::react::colorComponentsFromHostPlatformColor(facebook::react::Color color);
 facebook::react::ColorSpace facebook::react::getDefaultColorSpace();
 facebook::react::ComponentRegistryFactory facebook::react::getDefaultComponentRegistryFactory();
+facebook::react::CornerShapeParameters facebook::react::expandCornerShape(facebook::react::CornerShapeParameters result, size_t count);
 facebook::react::DisplayType facebook::react::displayTypeFromYGDisplay(YGDisplay display);
 facebook::react::Float facebook::react::floatFromYogaFloat(float value);
 facebook::react::Float facebook::react::floatFromYogaOptionalFloat(facebook::yoga::FloatOptional value);
@@ -3528,6 +3530,7 @@ size_t facebook::react::attributedStringHashDisplayWise(const facebook::react::A
 size_t facebook::react::attributedStringHashLayoutWise(const facebook::react::AttributedString& attributedString);
 size_t facebook::react::textAttributesHashLayoutWise(const facebook::react::TextAttributes& textAttributes);
 std::optional<facebook::react::BlendMode> facebook::react::blendModeFromString(std::string_view blendModeName);
+std::optional<facebook::react::CornerShapeParameters> facebook::react::parseCornerShape(std::string input, size_t limit = 4);
 std::optional<facebook::react::FilterType> facebook::react::filterTypeFromString(std::string_view filterName);
 std::optional<facebook::react::Float> facebook::react::optionalFloatFromYogaValue(const facebook::yoga::Style::Length& length, std::optional<facebook::react::Float> base = {});
 std::optional<facebook::react::FontVariant> facebook::react::fontVariantFromCSSFontVariant(facebook::react::CSSFontVariant cssVariant);
@@ -4097,6 +4100,7 @@ class facebook::react::BaseViewProps : public facebook::react::YogaStylableProps
   public facebook::react::ViewEvents events;
   public static facebook::react::Transform resolveTransform(const facebook::react::Size& frameSize, const facebook::react::Transform& transform, const facebook::react::TransformOrigin& transformOrigin);
   public std::optional<int> zIndex;
+  public std::shared_ptr<const facebook::react::CornerShapeDeclarations> cornerShapes;
   public std::vector<facebook::react::BackgroundImage> backgroundImage;
   public std::vector<facebook::react::BackgroundPosition> backgroundPosition;
   public std::vector<facebook::react::BackgroundRepeat> backgroundRepeat;
@@ -7849,6 +7853,7 @@ struct facebook::react::BorderMetrics {
   public facebook::react::BorderRadii borderRadii;
   public facebook::react::BorderStyles borderStyles;
   public facebook::react::BorderWidths borderWidths;
+  public std::optional<std::array<float, 4>> cornerShapes;
 }
 
 struct facebook::react::BoxShadow {
@@ -8187,6 +8192,14 @@ struct facebook::react::CornerRadii {
   public bool operator==(const facebook::react::CornerRadii& other) const = default;
   public float horizontal;
   public float vertical;
+}
+
+struct facebook::react::CornerShapeDeclarations {
+  public static constexpr size_t limit(size_t index);
+  public static constexpr std::array names;
+  public std::array<facebook::react::CornerShapeDeclarations::Value, names.size()> values;
+  public std::optional<facebook::react::CornerShapeParameters> resolve(bool rtl) const;
+  public using Value = std::variant<std::monostate, std::string, facebook::react::CornerShapeParameters>;
 }
 
 struct facebook::react::DebugStringConvertibleOptions {
