@@ -285,7 +285,7 @@ public abstract class BaseViewManager<T extends View, C extends LayoutShadowNode
         "cornerEndEndShape",
         "cornerEndStartShape",
       })
-  void setCornerShape(@NonNull T view, int index, Dynamic value) {
+  public void setCornerShape(@NonNull T view, int index, Dynamic value) {
     Object declaration =
         switch (value.getType()) {
           case String -> value.asString();
