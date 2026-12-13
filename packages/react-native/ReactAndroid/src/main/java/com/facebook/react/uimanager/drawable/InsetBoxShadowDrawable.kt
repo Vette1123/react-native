@@ -93,17 +93,20 @@ internal class InsetBoxShadowDrawable(
             bounds.right - (computedBorderInsets?.right ?: 0f),
             bounds.bottom - (computedBorderInsets?.bottom ?: 0f),
         )
+    val customShape = borderRadius?.cornerShape?.resolve(layoutDirection) != null
+    fun clipRadius(radius: Float, inset: Float?) =
+        if (customShape) radius else innerRadius(radius, inset)
     val paddingBoxRadii =
         computedBorderRadii?.let {
           floatArrayOf(
-              innerRadius(it.topLeft.horizontal, computedBorderInsets?.left),
-              innerRadius(it.topLeft.vertical, computedBorderInsets?.top),
-              innerRadius(it.topRight.horizontal, computedBorderInsets?.right),
-              innerRadius(it.topRight.vertical, computedBorderInsets?.top),
-              innerRadius(it.bottomRight.horizontal, computedBorderInsets?.right),
-              innerRadius(it.bottomRight.vertical, computedBorderInsets?.bottom),
-              innerRadius(it.bottomLeft.horizontal, computedBorderInsets?.left),
-              innerRadius(it.bottomLeft.vertical, computedBorderInsets?.bottom),
+              clipRadius(it.topLeft.horizontal, computedBorderInsets?.left),
+              clipRadius(it.topLeft.vertical, computedBorderInsets?.top),
+              clipRadius(it.topRight.horizontal, computedBorderInsets?.right),
+              clipRadius(it.topRight.vertical, computedBorderInsets?.top),
+              clipRadius(it.bottomRight.horizontal, computedBorderInsets?.right),
+              clipRadius(it.bottomRight.vertical, computedBorderInsets?.bottom),
+              clipRadius(it.bottomLeft.horizontal, computedBorderInsets?.left),
+              clipRadius(it.bottomLeft.vertical, computedBorderInsets?.bottom),
           )
         }
 
@@ -140,14 +143,14 @@ internal class InsetBoxShadowDrawable(
                   paddingBoxRect,
                   paddingBoxRadii,
                   Path.Direction.CW,
+                  insets = computedBorderInsets,
               )
             },
         )
 
-        val innerRadii =
-            paddingBoxRadii.map { adjustRadiusForSpread(it, -spreadExtent) }.toFloatArray()
-
-        if (borderRadius?.cornerShape == null) {
+        if (!customShape) {
+          val innerRadii =
+              paddingBoxRadii.map { adjustRadiusForSpread(it, -spreadExtent) }.toFloatArray()
           canvas.drawDoubleRoundRect(outerRect, ZERO_RADII, innerRect, innerRadii, shadowPaint)
         } else {
           val shadow =
@@ -158,8 +161,15 @@ internal class InsetBoxShadowDrawable(
                     borderRadius,
                     layoutDirection,
                     innerRect,
-                    innerRadii,
+                    paddingBoxRadii,
                     Path.Direction.CW,
+                    insets =
+                        RectF(
+                            (computedBorderInsets?.left ?: 0f) + spreadExtent,
+                            (computedBorderInsets?.top ?: 0f) + spreadExtent,
+                            (computedBorderInsets?.right ?: 0f) + spreadExtent,
+                            (computedBorderInsets?.bottom ?: 0f) + spreadExtent,
+                        ),
                 )
               }
           canvas.drawPath(shadow, shadowPaint)

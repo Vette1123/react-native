@@ -83,8 +83,9 @@ static CALayer *RCTGetOutsetBoxShadowLayer(
 
   CGRect shadowRect = CGRectInset(shadowLayer.bounds, -shadow.spreadDistance, -shadow.spreadDistance);
   shadowRect = CGRectOffset(shadowRect, shadow.offsetX, shadow.offsetY);
+  const CGFloat inset = -shadow.spreadDistance;
   CGPathRef shadowRectPath = pathFactory
-      ? pathFactory(shadowRect, cornerRadiiForBoxShadow(cornerRadii, shadow.spreadDistance), UIEdgeInsetsZero, NO)
+      ? pathFactory(shadowRect, cornerRadii, UIEdgeInsetsMake(inset, inset, inset, inset), NO)
       : RCTPathCreateWithRoundedRect(shadowRect, shadowRectCornerInsets, nil, NO);
   shadowLayer.shadowPath = shadowRectPath;
 
@@ -95,9 +96,10 @@ static CALayer *RCTGetOutsetBoxShadowLayer(
       ? pathFactory(shadowLayer.bounds, cornerRadii, UIEdgeInsetsZero, NO)
       : RCTPathCreateWithRoundedRect(shadowLayer.bounds, RCTGetCornerInsets(cornerRadii, UIEdgeInsetsZero), nil, NO);
   CGPathAddPath(path, NULL, layerPath);
+  // A rounded mask would cut off the outer tips of square and concave shadows.
   CGPathRef paddedShadowRectPath = RCTPathCreateWithRoundedRect(
       CGRectInset(shadowRect, -2 * (shadow.blurRadius + 1), -2 * (shadow.blurRadius + 1)),
-      shadowRectCornerInsets,
+      pathFactory ? RCTCornerInsets{} : shadowRectCornerInsets,
       nil,
       NO);
   CGPathAddPath(path, NULL, paddedShadowRectPath);
@@ -143,8 +145,17 @@ static CALayer *RCTGetInsetBoxShadowLayer(
   if (CGRectIsNull(clearRegionRect)) {
     clearRegionRect = CGRectMake(0, 0, 0, 0);
   }
+  const CGFloat spread = shadow.spreadDistance;
   CGPathRef clearRegionPath = pathFactory
-      ? pathFactory(clearRegionRect, cornerRadiiForBoxShadow(cornerRadii, -shadow.spreadDistance), edgeInsets, YES)
+      ? pathFactory(
+            clearRegionRect,
+            cornerRadii,
+            UIEdgeInsetsMake(
+                edgeInsets.top + spread,
+                edgeInsets.left + spread,
+                edgeInsets.bottom + spread,
+                edgeInsets.right + spread),
+            YES)
       : RCTPathCreateWithRoundedRect(
             clearRegionRect,
             RCTGetCornerInsets(cornerRadiiForBoxShadow(cornerRadii, -shadow.spreadDistance), edgeInsets),

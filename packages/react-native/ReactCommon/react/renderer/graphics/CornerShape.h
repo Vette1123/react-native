@@ -108,8 +108,6 @@ inline void flatten(const Curve &curve, const Emit &emit, double t0, Point a, do
 
 // Local coordinates are distances inward from the target corner. The
 // horizontal edge meets the curve at a, the vertical edge at b.
-// This implements the inward border offsets. The draft also specifies miter
-// and self-intersection handling for negative insets, which is omitted here.
 // https://drafts.csswg.org/css-borders-4/#border-aligned-corner-clip-out-path
 template <class Emit>
 inline void corner(Point radius, Point inset, double k, const Emit &emit)
@@ -154,6 +152,38 @@ inline void corner(Point radius, Point inset, double k, const Emit &emit)
     }
     return;
   }
+  // Extend the endpoint tangents to the target edges for outward offsets.
+  // Convex curves move to those intersections. Concave curves keep the
+  // straight segments between the intersections and the original endpoints.
+  Point miterA = a, miterB = b;
+  if (dy < 0 && na.x != 0) {
+    miterA = {a.x + a.y * na.y / na.x, 0};
+    if (k >= 0)
+      a = miterA;
+  }
+  if (dx < 0 && nb.y != 0) {
+    miterB = {0, b.y + b.x * nb.x / nb.y};
+    if (k >= 0)
+      b = miterB;
+  }
+  if (k < 0 && dx < 0 && dy < 0 && (-dx >= h || -dy >= w)) {
+    // A large spread can make the two straight segments cross. Stop at
+    // their intersection instead of tracing a loop through the curve.
+    const Point u = a - miterA, v = b - miterB, d = miterB - miterA;
+    const double det = u.x * v.y - u.y * v.x;
+    if (det != 0) {
+      const double t = (d.x * v.y - d.y * v.x) / det;
+      const double s = (d.x * u.y - d.y * u.x) / det;
+      if ((-dx >= h && t >= 0 && t <= 1) || (-dy >= w && s >= 0 && s <= 1)) {
+        emit(miterA);
+        emit(miterA + u * t);
+        emit(miterB);
+        return;
+      }
+    }
+  }
+  if (miterA.y != a.y)
+    emit(miterA);
   emit(a);
   if (halfCorner(k) == 0) {
     emit(Point{a.x, b.y});
@@ -166,6 +196,8 @@ inline void corner(Point radius, Point inset, double k, const Emit &emit)
       double det = na.x * nb.y - na.y * nb.x;
       if (std::abs(det) < 1e-9) {
         emit(b);
+        if (miterB.x != b.x)
+          emit(miterB);
         return;
       }
       center = a + Point{-na.y, na.x} * (nb.dot(b - a) / det);
@@ -177,6 +209,23 @@ inline void corner(Point radius, Point inset, double k, const Emit &emit)
     };
     flatten(curve, emit, 0, a, 1, b, 12);
   }
+  if (miterB.x != b.x)
+    emit(miterB);
+}
+
+// https://drafts.csswg.org/css-borders-4/#outset-adjusted-border-radius
+inline Point adjustedInsets(Point box, Point radius, Point inset)
+{
+  if ((-inset.x <= radius.x && -inset.y <= radius.y) || box.x <= 0 || box.y <= 0)
+    return inset;
+  const double coverage = 2 * std::min(radius.x / box.x, radius.y / box.y);
+  auto adjust = [coverage](double r, double offset) {
+    if (-offset <= r || coverage >= 1)
+      return offset;
+    const double ratio = 1 + r / offset;
+    return offset * (1 - ratio * ratio * ratio * (1 - coverage * coverage * coverage));
+  };
+  return {adjust(radius.x, inset.x), adjust(radius.y, inset.y)};
 }
 
 // Radii are the used outer radii, in clockwise (x, y) pairs. Insets are
@@ -188,11 +237,14 @@ contour(Point size, const Radii &r, const Parameters &k, const std::array<float,
   std::vector<Point> points;
   if (size.x <= 0 || size.y <= 0)
     return points;
+  const Point box{size.x + insets[0] + insets[2], size.y + insets[1] + insets[3]};
   points.reserve(64);
   for (int i = 0; i < 4; ++i) {
     bool right = i == 1 || i == 2, bottom = i >= 2;
     size_t first = points.size();
-    corner({r[i * 2], r[i * 2 + 1]}, {insets[right ? 2 : 0], insets[bottom ? 3 : 1]}, k[i], [&](Point p) {
+    const Point radius{r[i * 2], r[i * 2 + 1]};
+    const Point inset{insets[right ? 2 : 0], insets[bottom ? 3 : 1]};
+    corner(radius, adjustedInsets(box, radius, inset), k[i], [&](Point p) {
       double x = std::clamp(p.x, 0., size.x);
       double y = std::clamp(p.y, 0., size.y);
       points.push_back({right ? size.x - x : x, bottom ? size.y - y : y});

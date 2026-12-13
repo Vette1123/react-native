@@ -142,6 +142,9 @@ internal class OutsetBoxShadowDrawable(
         },
     )
 
+    val shape = borderRadius?.cornerShape?.resolve(layoutDirection)
+    fun shadowRadius(radius: Float) =
+        if (shape == null) adjustRadiusForSpread(radius, spreadExtent) else radius
     canvas.drawPath(
         Path().apply {
           addBorderContour(
@@ -149,16 +152,19 @@ internal class OutsetBoxShadowDrawable(
               layoutDirection,
               shadowRect,
               floatArrayOf(
-                  adjustRadiusForSpread(computedBorderRadii.topLeft.horizontal, spreadExtent),
-                  adjustRadiusForSpread(computedBorderRadii.topLeft.vertical, spreadExtent),
-                  adjustRadiusForSpread(computedBorderRadii.topRight.horizontal, spreadExtent),
-                  adjustRadiusForSpread(computedBorderRadii.topRight.vertical, spreadExtent),
-                  adjustRadiusForSpread(computedBorderRadii.bottomRight.horizontal, spreadExtent),
-                  adjustRadiusForSpread(computedBorderRadii.bottomRight.vertical, spreadExtent),
-                  adjustRadiusForSpread(computedBorderRadii.bottomLeft.horizontal, spreadExtent),
-                  adjustRadiusForSpread(computedBorderRadii.bottomLeft.vertical, spreadExtent),
+                  shadowRadius(computedBorderRadii.topLeft.horizontal),
+                  shadowRadius(computedBorderRadii.topLeft.vertical),
+                  shadowRadius(computedBorderRadii.topRight.horizontal),
+                  shadowRadius(computedBorderRadii.topRight.vertical),
+                  shadowRadius(computedBorderRadii.bottomRight.horizontal),
+                  shadowRadius(computedBorderRadii.bottomRight.vertical),
+                  shadowRadius(computedBorderRadii.bottomLeft.horizontal),
+                  shadowRadius(computedBorderRadii.bottomLeft.vertical),
               ),
               Path.Direction.CW,
+              insets =
+                  if (shape == null) null
+                  else RectF(-spreadExtent, -spreadExtent, -spreadExtent, -spreadExtent),
           )
         },
         shadowPaint,
