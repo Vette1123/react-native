@@ -44,6 +44,7 @@ struct Point {
   }
 };
 
+// https://drafts.csswg.org/css-borders-4/#normalized-superellipse-half-corner
 inline double halfCorner(double k)
 {
   double h = std::exp2(-std::exp2(-std::abs(k)));
@@ -54,6 +55,7 @@ inline double halfCorner(double k)
 // rectangle cut by the tangent at the half corner. Projecting onto the two
 // tangent normals gives the exact scale at which the hulls meet. The other
 // separating axes are horizontal and vertical.
+// https://drafts.csswg.org/css-borders-4/#corner-shape-constrain-radii
 inline double oppositeScale(Point size, Point a, Point b, double ka, double kb)
 {
   if ((ka >= 0 && kb >= 0) || a.x + b.x <= size.x || a.y + b.y <= size.y) {
@@ -106,6 +108,9 @@ inline void flatten(const Curve &curve, const Emit &emit, double t0, Point a, do
 
 // Local coordinates are distances inward from the target corner. The
 // horizontal edge meets the curve at a, the vertical edge at b.
+// This implements the inward border offsets. The draft also specifies miter
+// and self-intersection handling for negative insets, which is omitted here.
+// https://drafts.csswg.org/css-borders-4/#border-aligned-corner-clip-out-path
 template <class Emit>
 inline void corner(Point radius, Point inset, double k, const Emit &emit)
 {
@@ -176,6 +181,7 @@ inline void corner(Point radius, Point inset, double k, const Emit &emit)
 
 // Radii are the used outer radii, in clockwise (x, y) pairs. Insets are
 // left, top, right, bottom. Both renderers consume the same closed contour.
+// https://drafts.csswg.org/css-borders-4/#corner-shape-rendering
 inline std::vector<Point>
 contour(Point size, const Radii &r, const Parameters &k, const std::array<float, 4> &insets = {})
 {

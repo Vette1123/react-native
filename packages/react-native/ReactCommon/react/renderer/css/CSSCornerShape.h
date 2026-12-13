@@ -17,9 +17,12 @@
 
 namespace facebook::react {
 
+// CSS Borders Level 4 defines the keywords and their equivalent superellipse(K) values.
+// https://drafts.csswg.org/css-borders-4/#corner-shaping
 // Clockwise from the top left. The computed value is the superellipse parameter K.
 using CornerShapeParameters = std::array<float, 4>;
 
+// https://drafts.csswg.org/css-borders-4/#corner-shaping-shorthand
 inline CornerShapeParameters expandCornerShape(CornerShapeParameters result, size_t count)
 {
   if (count < 2) {
@@ -131,7 +134,9 @@ struct CornerShapeDeclarations {
       "cornerEndEndShape",
       "cornerEndStartShape",
   };
-  // Numeric object values bypass CSS tokenization, including on animation frames.
+  // Animated updates K directly in numeric objects, bypassing CSS tokenization.
+  // CSS transitions instead interpolate in normalized half-corner space.
+  // https://drafts.csswg.org/css-borders-4/#corner-shape-interpolation
   using Value = std::variant<std::monostate, std::string, CornerShapeParameters>;
   std::array<Value, names.size()> values{};
 
@@ -142,6 +147,9 @@ struct CornerShapeDeclarations {
 
   std::optional<CornerShapeParameters> resolve(bool rtl) const
   {
+    // Physical pairs run left to right or top to bottom. Logical pairs follow
+    // the writing direction, so mirror their corner indices for RTL.
+    // https://drafts.csswg.org/css-borders-4/#corner-shaping-side-shorthands
     constexpr int sides[][2] = {{0, 1}, {1, 2}, {3, 2}, {0, 3}};
     CornerShapeParameters result{1, 1, 1, 1};
     bool present = false;
