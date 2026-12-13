@@ -36,7 +36,6 @@ import com.facebook.react.uimanager.style.ColorEdges
 import com.facebook.react.uimanager.style.ComputedBorderRadius
 import com.facebook.react.uimanager.style.CornerRadii
 import com.facebook.react.uimanager.style.LogicalEdge
-import com.facebook.react.uimanager.style.addBorderContour
 import kotlin.math.abs
 import kotlin.math.pow
 import kotlin.math.roundToInt
@@ -362,13 +361,24 @@ internal class BorderDrawable(
   }
 
   private fun drawRoundedBorders(canvas: Canvas) {
-    updatePath()
+    val borderWidth = computeBorderInsets()
+    val fullBorderWidth = getFullBorderWidth()
+    val borderColor = getBorderColor(LogicalEdge.ALL)
+    val uniform =
+        borderWidth.top == fullBorderWidth &&
+            borderWidth.bottom == fullBorderWidth &&
+            borderWidth.left == fullBorderWidth &&
+            borderWidth.right == fullBorderWidth &&
+            computedBorderColors.left == borderColor &&
+            computedBorderColors.top == borderColor &&
+            computedBorderColors.right == borderColor &&
+            computedBorderColors.bottom == borderColor
+    updatePath(uniform)
     canvas.save()
 
     // Clip outer border
     canvas.clipPath(checkNotNull(outerClipPathForBorderRadius))
 
-    val borderWidth = computeBorderInsets()
     if (
         borderWidth.top > 0 ||
             borderWidth.bottom > 0 ||
@@ -377,24 +387,15 @@ internal class BorderDrawable(
     ) {
 
       // If it's a full and even border draw inner rect path with stroke
-      val fullBorderWidth: Float = getFullBorderWidth()
-      val borderColor = getBorderColor(LogicalEdge.ALL)
-
-      if (
-          borderWidth.top == fullBorderWidth &&
-              borderWidth.bottom == fullBorderWidth &&
-              borderWidth.left == fullBorderWidth &&
-              borderWidth.right == fullBorderWidth &&
-              computedBorderColors.left == borderColor &&
-              computedBorderColors.top == borderColor &&
-              computedBorderColors.right == borderColor &&
-              computedBorderColors.bottom == borderColor
-      ) {
+      if (uniform) {
         if (fullBorderWidth > 0) {
           borderPaint.color = multiplyColorAlpha(borderColor, borderAlpha)
           borderPaint.style = Paint.Style.STROKE
           borderPaint.strokeWidth = fullBorderWidth
-          if (borderRadius?.cornerShape == null && computedBorderRadius?.isUniform() == true) {
+          if (
+              borderRadius?.cornerShape?.resolve(layoutDirection) == null &&
+                  computedBorderRadius?.isUniform() == true
+          ) {
             tempRectForCenterDrawPath?.let {
               canvas.drawRoundRect(
                   it,
@@ -662,7 +663,7 @@ internal class BorderDrawable(
     }
   }
 
-  private fun updatePath() {
+  private fun updatePath(uniform: Boolean) {
     if (!needUpdatePath) {
       return
     }
@@ -672,7 +673,6 @@ internal class BorderDrawable(
     // Path
     innerClipPathForBorderRadius = innerClipPathForBorderRadius ?: Path()
     outerClipPathForBorderRadius = outerClipPathForBorderRadius ?: Path()
-    pathForOutline = Path()
 
     // RectF
     innerClipTempRectForBorderRadius = innerClipTempRectForBorderRadius ?: RectF()
@@ -722,6 +722,48 @@ internal class BorderDrawable(
             outerClipTempRectForBorderRadius?.height()?.pxToDp() ?: 0f,
         )
 
+    val shape = borderRadius?.cornerShape
+    val parameters = shape?.resolve(layoutDirection)
+    if (shape != null && parameters != null) {
+      val outerRect = checkNotNull(outerClipTempRectForBorderRadius)
+      // Uniform strokes use the center line. Uneven borders clip out the inner edge.
+      if (uniform) {
+        centerDrawPath = (centerDrawPath ?: Path()).apply { reset() }
+      }
+      shape.addContours(
+          checkNotNull(if (uniform) centerDrawPath else innerClipPathForBorderRadius),
+          checkNotNull(
+              if (uniform) tempRectForCenterDrawPath else innerClipTempRectForBorderRadius
+          ),
+          parameters,
+          checkNotNull(computedBorderRadius),
+          borderWidth,
+          if (uniform) 0.5f else 1f,
+          checkNotNull(outerClipPathForBorderRadius),
+          outerRect,
+      )
+      if (uniform) return
+      // Extend the joins across the full contour clip. Ellipse intersections
+      // stop short of the inner edge for concave corners.
+      val width = borderWidth.left + borderWidth.right
+      val height = borderWidth.top + borderWidth.bottom
+      val scale =
+          minOf(
+              if (width > 0) outerRect.width() / width else Float.MAX_VALUE,
+              if (height > 0) outerRect.height() / height else Float.MAX_VALUE,
+          )
+      val left = outerRect.left + borderWidth.left * scale
+      val right = outerRect.right - borderWidth.right * scale
+      val top = outerRect.top + borderWidth.top * scale
+      val bottom = outerRect.bottom - borderWidth.bottom * scale
+      innerTopLeftCorner = PointF(left, top)
+      innerTopRightCorner = PointF(right, top)
+      innerBottomLeftCorner = PointF(left, bottom)
+      innerBottomRightCorner = PointF(right, bottom)
+      return
+    }
+
+    pathForOutline = Path()
     val topLeftRadius = computedBorderRadius?.topLeft?.toPixelFromDIP() ?: CornerRadii(0f, 0f)
     val topRightRadius = computedBorderRadius?.topRight?.toPixelFromDIP() ?: CornerRadii(0f, 0f)
     val bottomLeftRadius = computedBorderRadius?.bottomLeft?.toPixelFromDIP() ?: CornerRadii(0f, 0f)
@@ -744,9 +786,7 @@ internal class BorderDrawable(
         getInnerBorderRadius(bottomLeftRadius.vertical, borderWidth.bottom)
 
     innerClipTempRectForBorderRadius?.let {
-      innerClipPathForBorderRadius?.addBorderContour(
-          borderRadius,
-          layoutDirection,
+      innerClipPathForBorderRadius?.addRoundRect(
           it,
           floatArrayOf(
               innerTopLeftRadiusX,
@@ -759,15 +799,11 @@ internal class BorderDrawable(
               innerBottomLeftRadiusY,
           ),
           Path.Direction.CW,
-          computedBorderRadius,
-          borderWidth,
       )
     }
 
     outerClipTempRectForBorderRadius?.let {
-      outerClipPathForBorderRadius?.addBorderContour(
-          borderRadius,
-          layoutDirection,
+      outerClipPathForBorderRadius?.addRoundRect(
           it,
           floatArrayOf(
               topLeftRadius.horizontal,
@@ -789,9 +825,7 @@ internal class BorderDrawable(
       extraRadiusForOutline = this.borderWidth[Spacing.ALL] / 2f
     }
 
-    pathForOutline?.addBorderContour(
-        borderRadius,
-        layoutDirection,
+    pathForOutline?.addRoundRect(
         RectF(bounds),
         floatArrayOf(
             topLeftRadius.horizontal + extraRadiusForOutline,
@@ -806,13 +840,11 @@ internal class BorderDrawable(
         Path.Direction.CW,
     )
 
-    if ((borderRadius?.cornerShape != null || computedBorderRadius?.isUniform() != true)) {
+    if (computedBorderRadius?.isUniform() != true) {
       centerDrawPath = centerDrawPath ?: Path()
       centerDrawPath?.reset()
       tempRectForCenterDrawPath?.let {
-        centerDrawPath?.addBorderContour(
-            borderRadius,
-            layoutDirection,
+        centerDrawPath?.addRoundRect(
             it,
             floatArrayOf(
                 topLeftRadius.horizontal - borderWidth.left * 0.5f,
@@ -825,15 +857,6 @@ internal class BorderDrawable(
                 bottomLeftRadius.vertical - borderWidth.bottom * 0.5f,
             ),
             Path.Direction.CW,
-            computedBorderRadius,
-            if (borderRadius?.cornerShape != null)
-                RectF(
-                    borderWidth.left / 2,
-                    borderWidth.top / 2,
-                    borderWidth.right / 2,
-                    borderWidth.bottom / 2,
-                )
-            else null,
         )
       }
     }
@@ -1014,26 +1037,6 @@ internal class BorderDrawable(
     val outerRect = outerClipTempRectForBorderRadius
 
     if (innerRect != null && outerRect != null) {
-      if (borderRadius?.cornerShape != null) {
-        // Extend the joins across the full contour clip. Ellipse intersections
-        // stop short of the inner edge for concave corners.
-        val width = borderWidth.left + borderWidth.right
-        val height = borderWidth.top + borderWidth.bottom
-        val scale =
-            minOf(
-                if (width > 0) outerRect.width() / width else Float.MAX_VALUE,
-                if (height > 0) outerRect.height() / height else Float.MAX_VALUE,
-            )
-        val left = outerRect.left + borderWidth.left * scale
-        val right = outerRect.right - borderWidth.right * scale
-        val top = outerRect.top + borderWidth.top * scale
-        val bottom = outerRect.bottom - borderWidth.bottom * scale
-        innerTopLeftCorner = PointF(left, top)
-        innerTopRightCorner = PointF(right, top)
-        innerBottomLeftCorner = PointF(left, bottom)
-        innerBottomRightCorner = PointF(right, bottom)
-        return
-      }
       /** Compute innerTopLeftCorner */
       innerTopLeftCorner = innerTopLeftCorner ?: PointF()
 

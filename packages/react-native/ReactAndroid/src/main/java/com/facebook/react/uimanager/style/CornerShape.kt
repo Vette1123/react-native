@@ -34,10 +34,17 @@ internal object CornerShapeBinding {
       radii: FloatArray,
       parameters: FloatArray,
       insets: FloatArray?,
+      outerWidth: Float,
+      outerHeight: Float,
+      output: FloatArray,
   ): FloatArray
 }
 
 internal class CornerShape {
+  // Scratch space shared by the drawables of this view. Paths copy the coordinates immediately.
+  private var points = FloatArray(0)
+  private val edges = FloatArray(4)
+  private val outerRadii = FloatArray(8)
   private val declarations = arrayOfNulls<Any>(17)
   private var direction: Int = -1
   private var resolved: FloatArray? = null
@@ -79,6 +86,62 @@ internal class CornerShape {
     }
     return resolved
   }
+
+  fun addContours(
+      path: Path,
+      rect: RectF,
+      parameters: FloatArray,
+      outer: ComputedBorderRadius?,
+      insets: RectF?,
+      insetScale: Float = 1f,
+      outerPath: Path? = null,
+      outerRect: RectF? = null,
+      radii: FloatArray = outerRadii,
+  ) {
+    if (outer != null) {
+      fun put(index: Int, radius: CornerRadii) {
+        val px = radius.toPixelFromDIP()
+        outerRadii[index] = px.horizontal
+        outerRadii[index + 1] = px.vertical
+      }
+      put(0, outer.topLeft)
+      put(2, outer.topRight)
+      put(4, outer.bottomRight)
+      put(6, outer.bottomLeft)
+    }
+    if (insets != null) {
+      edges[0] = insets.left * insetScale
+      edges[1] = insets.top * insetScale
+      edges[2] = insets.right * insetScale
+      edges[3] = insets.bottom * insetScale
+    }
+    points =
+        CornerShapeBinding.contour(
+            rect.width(),
+            rect.height(),
+            if (outer == null) radii else outerRadii,
+            parameters,
+            if (insets == null) null else edges,
+            outerRect?.width() ?: 0f,
+            outerRect?.height() ?: 0f,
+            points,
+        )
+    // The first two entries are exclusive end offsets for the two contours.
+    val end = points[0].toInt()
+    path.appendContour(rect, 2, end)
+    if (outerPath != null && outerRect != null) {
+      outerPath.appendContour(outerRect, end, points[1].toInt())
+    }
+  }
+
+  private fun Path.appendContour(rect: RectF, start: Int, end: Int) {
+    if (start == end) return
+    moveTo(rect.left + points[start], rect.top + points[start + 1])
+    for (i in start + 2 until end step 2) {
+      lineTo(rect.left + points[i], rect.top + points[i + 1])
+    }
+    close()
+  }
 }
 
 internal fun Path.addBorderContour(
@@ -90,35 +153,11 @@ internal fun Path.addBorderContour(
     outerRadii: ComputedBorderRadius? = null,
     insets: RectF? = null,
 ) {
-  val parameters = style?.cornerShape?.resolve(layoutDirection)
-  if (parameters == null) {
+  val shape = style?.cornerShape
+  val parameters = shape?.resolve(layoutDirection)
+  if (shape == null || parameters == null) {
     addRoundRect(rect, radii, direction)
     return
   }
-  val edges = insets?.let { floatArrayOf(it.left, it.top, it.right, it.bottom) }
-  val outer =
-      outerRadii?.let {
-        val tl = it.topLeft.toPixelFromDIP()
-        val tr = it.topRight.toPixelFromDIP()
-        val br = it.bottomRight.toPixelFromDIP()
-        val bl = it.bottomLeft.toPixelFromDIP()
-        floatArrayOf(
-            tl.horizontal,
-            tl.vertical,
-            tr.horizontal,
-            tr.vertical,
-            br.horizontal,
-            br.vertical,
-            bl.horizontal,
-            bl.vertical,
-        )
-      }
-  val points =
-      CornerShapeBinding.contour(rect.width(), rect.height(), outer ?: radii, parameters, edges)
-  if (points.isEmpty()) return
-  moveTo(rect.left + points[0], rect.top + points[1])
-  for (i in 2 until points.size step 2) {
-    lineTo(rect.left + points[i], rect.top + points[i + 1])
-  }
-  close()
+  shape.addContours(this, rect, parameters, outerRadii, insets, radii = radii)
 }

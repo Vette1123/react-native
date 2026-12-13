@@ -73,19 +73,37 @@ class CornerShapeBinding : public jni::JavaClass<CornerShapeBinding> {
     return cornerShape::radiusScale({width, height}, read<8>(radii), read<4>(parameters));
   }
 
-  static jni::local_ref<jni::JArrayFloat>
-  contour(jni::alias_ref<jclass>, jfloat width, jfloat height, Floats radii, Floats parameters, Floats insets)
+  static jni::local_ref<jni::JArrayFloat> contour(
+      jni::alias_ref<jclass>,
+      jfloat width,
+      jfloat height,
+      Floats radii,
+      Floats parameters,
+      Floats insets,
+      jfloat outerWidth,
+      jfloat outerHeight,
+      Floats output)
   {
-    auto points = cornerShape::contour(
-        {width, height}, read<8>(radii), read<4>(parameters), insets ? read<4>(insets) : std::array<float, 4>{});
-    auto result = jni::JArrayFloat::newArray(points.size() * 2);
+    const auto r = read<8>(radii);
+    const auto k = read<4>(parameters);
+    const auto points = cornerShape::contour({width, height}, r, k, insets ? read<4>(insets) : std::array<float, 4>{});
+    const auto outer = cornerShape::contour({outerWidth, outerHeight}, r, k);
+    // Store both end offsets before the coordinates so the array can be reused across frames.
+    const size_t end = 2 + points.size() * 2;
+    const size_t total = end + outer.size() * 2;
+    auto result = output->size() >= total ? jni::make_local(output) : jni::JArrayFloat::newArray(total + total / 2);
     auto coords = result->pin();
-    size_t index = 0;
-    for (const auto &point : points) {
-      coords[index++] = point.x;
-      coords[index++] = point.y;
+    coords[0] = static_cast<float>(end);
+    coords[1] = static_cast<float>(total);
+    size_t index = 2;
+    for (const auto *contour : {&points, &outer}) {
+      for (const auto &point : *contour) {
+        coords[index++] = point.x;
+        coords[index++] = point.y;
+      }
     }
     return result;
   }
 };
+
 } // namespace facebook::react
